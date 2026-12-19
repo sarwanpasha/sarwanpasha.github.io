@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blog · Sarwan Ali</title>
+  <meta name="description" content="Technical blog posts by Sarwan Ali on machine learning for genomics, variant interpretation, cellular morphology, and clinical trials." />
+  <meta name="author" content="Sarwan Ali" />
+  <link rel="canonical" href="https://sarwanpasha.github.io/blog/" />
+  <link rel="icon" href="/cthulu.png" type="image/png" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap-wide">
+    <a href="/" class="brand bare">Sarwan Ali</a>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/publications.html">Publications</a>
+      <a href="/talks.html">Talks</a>
+      <a href="/teaching.html">Teaching</a>
+      <a href="/news.html">News</a>
+      <a href="/blog/" class="active">Blog</a>
+      <a href="/Sarwan_Ali_CV.pdf" target="_blank" rel="noopener">CV</a>
+      <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">☾ dark</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Blog</h1>
+  <p class="muted">Technical notes and reproducible benchmarks on machine learning for genomics, variant interpretation, cellular morphology, and clinical trial prediction. All posts by <strong>Sarwan Ali</strong>.</p>
+
+  <div class="post-list">
+    <article class="post-card">
+      <p class="post-meta">December 2026 · Sarwan Ali</p>
+      <h2><a href="/blog/insitro-trial-prediction/">A Leakage-Controlled Benchmark of Phase II → III Clinical Trial Success Prediction</a></h2>
+      <p class="post-summary">On the public Minikel et al. 2024 metabolic and cardiovascular cohort (918 target–indication pairs), public features beyond genetics raise strict target-grouped AUROC from 0.555 to 0.689, while naive random cross-validation inflates genetics-only AUROC from 0.553 to 0.709. Inspired by insitro's methods post on benchmarking clinical trial success prediction.</p>
+      <div class="pub-tags"><span class="tag">Clinical trials</span><span class="tag">Genetic evidence</span><span class="tag">Data leakage</span><span class="tag">Calibration</span></div>
+      <p style="margin-top:0.6rem;"><a class="read-more" href="/blog/insitro-trial-prediction/">Read post →</a></p>
+    </article>
+
+    <article class="post-card">
+      <p class="post-meta">December 2026 · Sarwan Ali</p>
+      <h2><a href="/blog/openphenom-rxrx3-deconfounding/">Plate- and Spatially-Deconfounded Alignment of Recursion OpenPhenom Morphology Embeddings on RxRx3-core</a></h2>
+      <p class="post-summary">PS-TVN-ZCA extends Recursion's Typical Variation Normalization with control-calibrated spatial deconfounding, robust plate median/MAD normalization, and post-plate control ZCA re-whitening. On RxRx3-core, mean biological recall at 5% rises from 0.203 to 0.272 over Recursion TVN, without using biological labels.</p>
+      <div class="pub-tags"><span class="tag">Cell painting</span><span class="tag">OpenPhenom</span><span class="tag">Batch correction</span><span class="tag">Representation geometry</span></div>
+      <p style="margin-top:0.6rem;"><a class="read-more" href="/blog/openphenom-rxrx3-deconfounding/">Read post →</a></p>
+    </article>
+
+    <article class="post-card">
+      <p class="post-meta">December 2026 · Sarwan Ali</p>
+      <h2><a href="/blog/bolero-variant-calibration/">Cell-State and Context-Aware Calibration of Sequence-to-Function Variant-Effect Scores on Bolero's Brain caQTL Benchmark</a></h2>
+      <p class="post-summary">CS-CVC combines cell-state-conditioned sequence-to-function features, genomic and epigenomic context, and hierarchical empirical-Bayes Beta calibration. On Bolero's public Zeng2024 brain caQTL benchmark (3,383 variants), AUROC rises from 0.687 to 0.803 and ECE falls from 0.058 to 0.021 under chromosome-grouped cross-validation.</p>
+      <div class="pub-tags"><span class="tag">Variant effect</span><span class="tag">Calibration</span><span class="tag">Gene regulation</span><span class="tag">caQTL</span></div>
+      <p style="margin-top:0.6rem;"><a class="read-more" href="/blog/bolero-variant-calibration/">Read post →</a></p>
+    </article>
+
+    <article class="post-card">
+      <p class="post-meta">December 2026 · Sarwan Ali</p>
+      <h2><a href="/blog/tempus-lens-cohort-builder/">Compiling Natural-Language Oncology Cohort Queries: Ontology Grounding, Span Arbitration, and Execution Verification</a></h2>
+      <p class="post-summary">A reproducible public benchmark of the natural-language cohort query problem behind Tempus Lens Cohort Builder, built on cBioPortal data. GenCohort-Compiler raises overall filter F1 from 0.880 to 0.983 and exact patient-set execution from 45.6% to 93.3% on 100 held-out queries.</p>
+      <div class="pub-tags"><span class="tag">Cohort queries</span><span class="tag">Semantic parsing</span><span class="tag">Oncology</span><span class="tag">Text-to-SQL</span></div>
+      <p style="margin-top:0.6rem;"><a class="read-more" href="/blog/tempus-lens-cohort-builder/">Read post →</a></p>
+    </article>
+  </div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap-wide">
+    <span>© 2026 Sarwan Ali</span>
+    <span class="mono">Last updated · December 2026</span>
+  </div>
+</footer>
+
+</body>
+</html>

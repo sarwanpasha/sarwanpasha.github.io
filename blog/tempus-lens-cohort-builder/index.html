@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compiling Natural-Language Oncology Cohort Queries · Sarwan Ali</title>
+  <meta name="description" content="Ontology-grounded, span-arbitrated, execution-verified compilation of natural-language oncology cohort queries, benchmarked against a Tempus-style parallel per-filter baseline." />
+  <meta name="author" content="Sarwan Ali" />
+  <link rel="canonical" href="https://sarwanpasha.github.io/blog/tempus-lens-cohort-builder/" />
+  <link rel="icon" href="/cthulu.png" type="image/png" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap-wide">
+    <a href="/" class="brand bare">Sarwan Ali</a>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/publications.html">Publications</a>
+      <a href="/talks.html">Talks</a>
+      <a href="/teaching.html">Teaching</a>
+      <a href="/news.html">News</a>
+      <a href="/blog/" class="active">Blog</a>
+      <a href="/Sarwan_Ali_CV.pdf" target="_blank" rel="noopener">CV</a>
+      <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">☾ dark</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<article class="post">
+  <p class="post-meta">December 2026 · Sarwan Ali</p>
+  <h1>Compiling Natural-Language Oncology Cohort Queries: Ontology Grounding, Span Arbitration, and Execution Verification</h1>
+  <p class="lead muted">A reproducible public benchmark of the natural-language cohort query problem behind Tempus Lens Cohort Builder, and a compiler design that raises exact patient-set execution from 45.6% to 93.3% on 100 held-out queries.</p>
+  <div class="post-links">
+    <a href="https://www.tempus.com/tech-blog/simplifying-complex-queries-with-lens-cohort-builder/" target="_blank" rel="noopener">Tempus tech blog post ↗</a>
+    <a href="https://github.com/sarwanpasha/nl2cohort-genomics" target="_blank" rel="noopener">Code and data on GitHub ↗</a>
+    <a href="/blog/">← All posts</a>
+  </div>
+
+  <h2>Background</h2>
+  <p>
+    In <a href="https://www.tempus.com/tech-blog/simplifying-complex-queries-with-lens-cohort-builder/" target="_blank" rel="noopener"><em>Simplifying complex queries with Lens Cohort Builder</em></a>
+    (Saha, Pojman, Heilbroner, West, Prabhakar, and Pedrosa; January 6, 2025), the Tempus engineering team describes a
+    natural-language interface on top of Lens, where researchers build oncology cohorts by combining biomedical filter
+    &ldquo;pills&rdquo;. In Lens Cohort Builder, each filter is tied to its own LLM call with a custom prompt, the filters are
+    processed <strong>in parallel</strong>, and a subsequent LLM call groups the extracted filters into logical relationships.
+  </p>
+  <p>
+    In Tempus's internal beta (33 users, 1,916 queries), 63.3% of queries were rated accurate or mostly accurate, and about
+    320 queries fell outside the tool's intended scope. Their published per-filter results show a characteristic pattern:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <caption>Tempus's published per-filter results for Lens Cohort Builder (internal beta).</caption>
+      <thead><tr><th>Filter</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th><th class="num">Accuracy</th></tr></thead>
+      <tbody>
+        <tr><td>Overall</td><td class="num">0.775</td><td class="num">0.820</td><td class="num">0.797</td><td class="num">0.663</td></tr>
+        <tr><td>Primary Diagnosis</td><td class="num">0.886</td><td class="num">0.986</td><td class="num">0.933</td><td class="num">0.875</td></tr>
+        <tr><td>Somatic Variant Genes</td><td class="num">0.774</td><td class="num">0.960</td><td class="num">0.857</td><td class="num">0.750</td></tr>
+        <tr><td><strong>DNA Modality</strong></td><td class="num"><strong>0.458</strong></td><td class="num">0.880</td><td class="num"><strong>0.603</strong></td><td class="num"><strong>0.431</strong></td></tr>
+        <tr><td>Biopsy Modality</td><td class="num">0.625</td><td class="num">0.909</td><td class="num">0.741</td><td class="num">0.588</td></tr>
+        <tr><td>RNA Modality</td><td class="num">0.826</td><td class="num">0.864</td><td class="num">0.844</td><td class="num">0.731</td></tr>
+        <tr><td>Line of Therapy</td><td class="num">1.000</td><td class="num">0.714</td><td class="num">0.833</td><td class="num">0.714</td></tr>
+        <tr><td>Drug Class</td><td class="num">1.000</td><td class="num">0.750</td><td class="num">0.857</td><td class="num">0.750</td></tr>
+        <tr><td>Tumor Stage</td><td class="num">0.667</td><td class="num">0.857</td><td class="num">0.750</td><td class="num">0.600</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>Reading the table structurally:</p>
+  <ul>
+    <li><strong>DNA Modality</strong> has high recall but very low precision (0.458). An extractor that only sees its own filter tends to fire on related mentions such as somatic mutations or liquid biopsy requests.</li>
+    <li><strong>Biopsy Modality</strong> and <strong>Tumor Stage</strong> show the same precision drop from cross-concept confusion.</li>
+    <li><strong>Line of Therapy</strong> and <strong>Drug Class</strong> have perfect precision but lower recall, consistent with missed clinical shorthand (<code>1L</code>, <code>frontline</code>) and drug names.</li>
+    <li>A separate logic grouper and downstream SQL generation add a second failure surface: negation and <code>OR</code> over one-to-many tables (mutations, treatments) can silently return the wrong patient set even when the extracted filters look right.</li>
+  </ul>
+
+  <h2>Approach: GenCohort-Compiler</h2>
+  <figure>
+    <img src="/assets/images/blog/tempus/architecture_flowchart.png" alt="Architecture comparison: Tempus-style parallel per-filter baseline versus GenCohort-Compiler" loading="lazy" />
+    <figcaption><strong>Figure 1.</strong> Architecture comparison between the Tempus-style decoupled parallel per-filter baseline (left) and GenCohort-Compiler (right), which adds a scope gate, ontology grounding, joint cross-filter span arbitration, a scoped boolean AST compiled to patient-grain SQL, and execution verification.</figcaption>
+  </figure>
+  <p><strong>1. Scope gate.</strong> Queries about concepts outside the schema (survival, ECOG, radiomics, lab values, pathology slides, trial enrollment, germline-only requests) are rejected instead of being mapped to partial, misleading filters.</p>
+  <p><strong>2. Ontology grounding.</strong> Surface mentions are normalized to catalog values: OncoTree-style cancer types (<code>NSCLC</code>, <code>CRC</code>, <code>PDAC</code>), HGNC gene aliases (<code>HER2</code> to <code>ERBB2</code>, <code>p53</code> to <code>TP53</code>, <code>MLL</code> to <code>KMT2A</code>), RxNorm-style drug names and mechanism classes (<code>osimertinib</code>, <code>FOLFOX</code>, <code>PARP inhibitor</code>), line-of-therapy shorthand (<code>1L</code>, <code>frontline</code>), and a strict assay/specimen taxonomy that separates DNA modality (WES, WGS, targeted panel, ctDNA panel), RNA modality, and biopsy modality.</p>
+  <p><strong>3. Joint cross-filter span arbitration.</strong> All candidate spans from all eight filters are collected with character offsets and resolved together by priority and length. A longer, higher-priority span owns its text: <code>BRAF inhibitor</code> is claimed by Drug Class, so <code>BRAF</code> is not emitted as a somatic gene; expression phrases such as <code>PD-L1 expression</code> are suppressed; <code>Grade 3</code> cannot become <code>Stage III</code>. This is the step the parallel architecture cannot perform, because each filter is extracted without seeing the others.</p>
+  <p><strong>4. Scoped boolean AST and patient-grain SQL.</strong> Category-scoped <code>OR</code> clauses and negations (<code>without</code>, <code>wild-type</code>, <code>excluding</code>) are compiled into a boolean AST, then into correlated <code>EXISTS</code> / <code>NOT EXISTS</code> subqueries at patient grain. This avoids join fan-out and the one-to-many negation bug where <code>gene != 'KRAS'</code> on a joined mutation table keeps patients who do have a KRAS mutation.</p>
+  <p><strong>5. Execution verification.</strong> The compiled SQL is dry-run against DuckDB, every predicted value is checked against the live catalog, and empty or invalid cohorts are flagged.</p>
+
+  <h2>Data and benchmark</h2>
+  <p>
+    The cohort database (<code>data/cohort.duckdb</code>, included in the repository) is built from the public
+    <a href="https://www.cbioportal.org/" target="_blank" rel="noopener">cBioPortal</a> REST API:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <caption>Public multimodal oncology cohort built from cBioPortal.</caption>
+      <thead><tr><th>Table</th><th class="num">Rows</th><th>Contents</th></tr></thead>
+      <tbody>
+        <tr><td><code>patients</code></td><td class="num">3,365</td><td>10 primary diagnoses across TCGA PanCancer Atlas (8 studies), MSK-IMPACT 2017, MSK cfDNA 2019, PCAWG 2020</td></tr>
+        <tr><td><code>assays</code></td><td class="num">3,365</td><td>DNA modality (WES 1,884; Targeted Panel 878; WGS 479; ctDNA Panel 124), RNA modality, biopsy modality</td></tr>
+        <tr><td><code>somatic_mutations</code></td><td class="num">6,925</td><td>Real somatic mutations in 36 driver genes</td></tr>
+        <tr><td><code>treatments</code></td><td class="num">4,287</td><td>Drug class and line of therapy</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>
+    Patients, diagnoses, stages, assay sources, and mutations come from cBioPortal. Treatment records use PCAWG
+    <code>FIRST_THERAPY</code> where available; the remaining studies do not expose treatment timelines through the public API,
+    so their regimens are assigned deterministically and in a guideline-concordant way from diagnosis, stage, and driver mutations.
+  </p>
+  <p>
+    The benchmark defines 120 natural-language queries, each with gold structured filters, a gold boolean AST, and gold executable SQL:
+    20 training queries and <strong>100 held-out test queries</strong> (90 in scope, 10 out of scope). Test categories are standard (15),
+    hard modality (18), gene alias and drug-target traps (15), treatment and stage shorthand (12), boolean logic (10), out of scope (10),
+    and adversarial clinician shorthand (20).
+  </p>
+
+  <h2>Results</h2>
+  <figure>
+    <img src="/assets/images/blog/tempus/ablation_execution.png" alt="Ablation ladder from the Tempus-style baseline to the full GenCohort-Compiler" loading="lazy" />
+    <figcaption><strong>Figure 2.</strong> Ablation ladder on the 100 held-out test queries. Filter-level metrics saturate after span arbitration, while exact patient-set execution only jumps once patient-grain SQL is added.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <caption>Ablation ladder, 100 held-out test queries.</caption>
+      <thead><tr><th>System</th><th class="num">Overall F1</th><th class="num">DNA Modality F1</th><th class="num">Exact filter match</th><th class="num">Exact patient-set execution</th><th class="num">Mean Jaccard</th><th class="num">Out-of-scope F1</th></tr></thead>
+      <tbody>
+        <tr><td>Tempus-style baseline</td><td class="num">0.880</td><td class="num">0.857</td><td class="num">56.0%</td><td class="num">45.6%</td><td class="num">0.594</td><td class="num">0.889</td></tr>
+        <tr><td>+ Ontology grounding</td><td class="num">0.968</td><td class="num">0.976</td><td class="num">84.0%</td><td class="num">61.1%</td><td class="num">0.687</td><td class="num">0.889</td></tr>
+        <tr><td>+ Span arbitration and scope gate</td><td class="num">0.983</td><td class="num">0.976</td><td class="num">93.0%</td><td class="num">65.6%</td><td class="num">0.742</td><td class="num">1.000</td></tr>
+        <tr class="ours"><td>GenCohort-Compiler (full)</td><td class="num">0.983</td><td class="num">0.976</td><td class="num">93.0%</td><td class="num">93.3%</td><td class="num">0.948</td><td class="num">1.000</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+
+  <figure>
+    <img src="/assets/images/blog/tempus/per_filter_f1.png" alt="Per-filter F1 comparison between the Tempus-style baseline and GenCohort-Compiler" loading="lazy" />
+    <figcaption><strong>Figure 3.</strong> Per-filter F1 of the Tempus-style baseline and GenCohort-Compiler on the held-out benchmark.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <caption>Per-filter precision, recall, and F1.</caption>
+      <thead><tr><th>Filter</th><th class="num">Tempus published F1</th><th class="num">Baseline P / R / F1</th><th class="num">GenCohort-Compiler P / R / F1</th></tr></thead>
+      <tbody>
+        <tr><td>Primary Diagnosis</td><td class="num">0.933</td><td class="num">1.000 / 0.918 / 0.957</td><td class="num">1.000 / 0.965 / 0.982</td></tr>
+        <tr><td>Somatic Variant Genes</td><td class="num">0.857</td><td class="num">0.929 / 0.890 / 0.909</td><td class="num">0.986 / 0.986 / 0.986</td></tr>
+        <tr><td><strong>DNA Modality</strong></td><td class="num"><strong>0.603</strong></td><td class="num">0.750 / 1.000 / 0.857</td><td class="num"><strong>1.000 / 0.952 / 0.976</strong></td></tr>
+        <tr><td>Biopsy Modality</td><td class="num">0.741</td><td class="num">0.867 / 1.000 / 0.929</td><td class="num">1.000 / 1.000 / 1.000</td></tr>
+        <tr><td>RNA Modality</td><td class="num">0.844</td><td class="num">1.000 / 1.000 / 1.000</td><td class="num">1.000 / 1.000 / 1.000</td></tr>
+        <tr><td>Line of Therapy</td><td class="num">0.833</td><td class="num">1.000 / 0.522 / 0.686</td><td class="num">1.000 / 1.000 / 1.000</td></tr>
+        <tr><td>Drug Class</td><td class="num">0.857</td><td class="num">0.893 / 0.543 / 0.676</td><td class="num">0.978 / 0.957 / 0.967</td></tr>
+        <tr><td>Tumor Stage</td><td class="num">0.750</td><td class="num">0.957 / 0.917 / 0.936</td><td class="num">1.000 / 0.958 / 0.979</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p class="muted">
+    The Tempus published column is shown for context only. It comes from Tempus's own beta queries and data model, which are not public,
+    so it is not directly comparable to the numbers measured on this benchmark.
+  </p>
+
+  <h3>By query category</h3>
+  <div class="table-wrap">
+    <table>
+      <caption>Exact filter match and exact patient-set execution by query category.</caption>
+      <thead><tr><th>Category</th><th class="num">n</th><th class="num">Baseline exact filter</th><th class="num">Baseline exact execution</th><th class="num">GenCohort exact filter</th><th class="num">GenCohort exact execution</th></tr></thead>
+      <tbody>
+        <tr><td>Standard</td><td class="num">15</td><td class="num">100.0%</td><td class="num">80.0%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Hard modality</td><td class="num">18</td><td class="num">61.1%</td><td class="num">83.3%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Gene alias traps</td><td class="num">15</td><td class="num">46.7%</td><td class="num">46.7%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Treatment and stage</td><td class="num">12</td><td class="num">0.0%</td><td class="num">25.0%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Boolean logic</td><td class="num">10</td><td class="num">90.0%</td><td class="num">0.0%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Out of scope</td><td class="num">10</td><td class="num">80.0%</td><td class="num">80.0%</td><td class="num">100.0%</td><td class="num">100.0%</td></tr>
+        <tr><td>Adversarial shorthand</td><td class="num">20</td><td class="num">30.0%</td><td class="num">20.0%</td><td class="num">65.0%</td><td class="num">70.0%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+
+  <h3>What the ablations show</h3>
+  <ul>
+    <li><strong>Ontology grounding</strong> recovers recall on Line of Therapy and Drug Class and removes most modality confusion.</li>
+    <li><strong>Span arbitration and the scope gate</strong> remove the remaining cross-filter bleed and reject out-of-scope queries.</li>
+    <li><strong>Patient-grain SQL</strong> is invisible to filter-level metrics: the last two rows of the ablation ladder have identical filter scores, yet exact patient-set execution rises from 65.6% to 93.3%, and boolean-logic execution from 0% to 100%.</li>
+  </ul>
+
+  <h3>Remaining errors</h3>
+  <p>
+    All 7 remaining GenCohort-Compiler errors are in the adversarial split: abbreviations such as <code>lung ca</code>, <code>colon ca</code>,
+    <code>breast ca</code>, <code>KRAS wt</code>, <code>no prior IO</code>; <code>sequenced by exome</code>; the shared-prefix ellipsis
+    <code>Stage II or III</code>; and long-distance negation in <code>excluding those who got immunotherapy</code>.
+  </p>
+
+  <h2>Scope and limitations</h2>
+  <div class="callout">
+    <ul>
+      <li>This is a deterministic local benchmark built to isolate <strong>architectural</strong> differences: decoupled parallel per-filter extraction versus ontology grounding, joint span arbitration, and execution-verified patient-grain SQL. It does not call an LLM, and it does not reproduce Tempus's proprietary models or data.</li>
+      <li>The benchmark queries and gold labels were written for this study. They target the failure patterns visible in Tempus's published table, but they are not Tempus's internal query set.</li>
+      <li>The schema is a simplified version of a production multimodal oncology model, with eight filter categories.</li>
+      <li>In production, the natural pairing is an LLM front-end for open-ended phrasing, abbreviations, and ellipsis (the source of the remaining adversarial errors), constrained by ontology grounding and span arbitration and checked by the patient-grain execution verifier before a cohort is returned.</li>
+    </ul>
+  </div>
+
+  <h2>Reproducibility</h2>
+  <p>
+    Code, the cohort database, the 120-query benchmark, evaluation scripts, and tests are available at
+    <a href="https://github.com/sarwanpasha/nl2cohort-genomics" target="_blank" rel="noopener">github.com/sarwanpasha/nl2cohort-genomics</a>.
+    The held-out evaluation and ablations run with <code>python -m src.evaluate</code>, and the figures can be regenerated with <code>python -m src.make_figures</code>.
+  </p>
+
+  <h2>Reference</h2>
+  <p>
+    Saha, A., Pojman, N., Heilbroner, S., West, M., Prabhakar, S., and Pedrosa, J. (2025).
+    <a href="https://www.tempus.com/tech-blog/simplifying-complex-queries-with-lens-cohort-builder/" target="_blank" rel="noopener"><em>Simplifying complex queries with Lens Cohort Builder.</em></a>
+    Tempus Tech Blog. Cohort data: <a href="https://www.cbioportal.org/" target="_blank" rel="noopener">cBioPortal for Cancer Genomics</a>.
+  </p>
+
+  <div class="post-nav">
+    <a href="/blog/">← Back to Blog</a>
+    <a href="/blog/bolero-variant-calibration/">Next: Bolero variant calibration →</a>
+  </div>
+</article>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap-wide">
+    <span>© 2026 Sarwan Ali</span>
+    <span class="mono">Last updated · December 2026</span>
+  </div>
+</footer>
+
+</body>
+</html>

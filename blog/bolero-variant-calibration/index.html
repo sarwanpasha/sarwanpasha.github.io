@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cell-State-Aware Calibration of Variant-Effect Scores · Sarwan Ali</title>
+  <meta name="description" content="CS-CVC: cell-state and context-aware calibration of sequence-to-function variant-effect scores on Bolero&#39;s public brain caQTL benchmark." />
+  <meta name="author" content="Sarwan Ali" />
+  <link rel="canonical" href="https://sarwanpasha.github.io/blog/bolero-variant-calibration/" />
+  <link rel="icon" href="/cthulu.png" type="image/png" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap-wide">
+    <a href="/" class="brand bare">Sarwan Ali</a>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/publications.html">Publications</a>
+      <a href="/talks.html">Talks</a>
+      <a href="/teaching.html">Teaching</a>
+      <a href="/news.html">News</a>
+      <a href="/blog/" class="active">Blog</a>
+      <a href="/Sarwan_Ali_CV.pdf" target="_blank" rel="noopener">CV</a>
+      <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">☾ dark</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<article class="post">
+  <p class="post-meta">December 2026 · Sarwan Ali</p>
+  <h1>Cell-State and Context-Aware Calibration of Sequence-to-Function Variant-Effect Scores on Bolero's Brain caQTL Benchmark</h1>
+  <p class="lead muted">CS-CVC turns raw sequence-to-function scores into calibrated causal probabilities on Bolero's public adult human brain caQTL benchmark, raising AUROC from 0.687 to 0.803 and cutting expected calibration error from 0.058 to 0.021 under chromosome-grouped cross-validation.</p>
+  <div class="post-links">
+    <a href="https://arcinstitute.org/news/bolero" target="_blank" rel="noopener">Arc Institute: Bolero ↗</a>
+    <a href="https://doi.org/10.64898/2026.10.19.760026" target="_blank" rel="noopener">bioRxiv preprint ↗</a>
+    <a href="https://github.com/sarwanpasha/bolero-variant-calibration" target="_blank" rel="noopener">Code and data on GitHub ↗</a>
+    <a href="/blog/">← All posts</a>
+  </div>
+
+  <h2>Background</h2>
+  <p>
+    This study starts from <a href="https://arcinstitute.org/news/bolero" target="_blank" rel="noopener"><em>Bolero: a cell-state conditioned sequence model for context-specific gene regulation</em></a>
+    by Jingtian Zhou (Arc Institute, October 20, 2026) and the preprint
+    <a href="https://doi.org/10.64898/2026.10.19.760026" target="_blank" rel="noopener"><em>Predicting cell-state-specific gene regulation from DNA across species</em></a>
+    (Liu et al., bioRxiv 2026). Bolero scores non-coding variants per cell state, and the preprint reports that Bolero predicts almost no effect
+    for 76.5% of fine-mapped eQTLs, with predictability depending strongly on TSS distance, active chromatin marks, and genomic category.
+    That motivates the question studied here: can raw sequence-to-function variant-effect scores be turned into well-calibrated causal
+    probabilities that hold across cell states, annotation classes, and sequence context?
+  </p>
+
+  <h2>Scope and benchmark</h2>
+  <ul>
+    <li><strong>Benchmark:</strong> Bolero's exact public Zeng2024 adult human brain caQTL evaluation sets (Neuron and Glia), released in <a href="https://huggingface.co/datasets/arcinstitute/bolero-data" target="_blank" rel="noopener">arcinstitute/bolero-data</a>. The benchmark contains <em>n</em> = 3,383 variants across all 22 autosomes (1,767 Neuron and 1,616 Glia). A variant is labeled causal when its SuSiE fine-mapping PIP is above 0.5.</li>
+    <li><strong>Scores:</strong> Bolero model weights are public (<a href="https://huggingface.co/arcinstitute/bolero-models" target="_blank" rel="noopener">arcinstitute/bolero-models</a>), but precomputed Bolero variant scores are not distributed and scoring requires 524 kb forward passes. The experiments here therefore use public precomputed sequence-to-function scores on the same variants: DeepMind Enformer 1000 Genomes PC20 scores and CADD v1.7 GRCh38 (including its RegSeq regulatory-sequence features), plus conservation, ENCODE chromatin, GC/CpG, and gnomAD annotations. These are substitutes for Bolero's own outputs, not Bolero scores.</li>
+    <li><strong>Method portability:</strong> the CS-CVC calibration layer only needs per-variant effect scores, so it can be applied directly to Bolero's native per-cell-state variant scores once they are computed.</li>
+  </ul>
+
+  <h2>Method: CS-CVC</h2>
+  <figure>
+    <img src="/assets/images/blog/bolero/architecture_flowchart.png" alt="CS-CVC pipeline: sequence-to-function features, cell-state and genomic conditioning, ensemble logit, and hierarchical empirical-Bayes Beta calibration" loading="lazy" />
+    <figcaption><strong>Figure 1.</strong> The CS-CVC pipeline: sequence-to-function features, cell-state and genomic/epigenomic context conditioning, an ensemble logit, and hierarchical empirical-Bayes Beta calibration across Tissue × Consequence strata.</figcaption>
+  </figure>
+  <ol>
+    <li><strong>Sequence-to-function features.</strong> Absolute Enformer PC0–PC19 (log-scaled), L1/L2/max aggregation, track-entropy and max/L2 concentration, absolute CADD RegSeq0–7, and CADD RawScore/PHRED.</li>
+    <li><strong>Cell-state and genomic conditioning.</strong> Neuron/Glia indicator interacted with every feature, consequence class, Ensembl regulatory class, peak summit distance, TSS distance, ENCODE DNase and histone marks, ReMap TF overlap, phyloP/GERP conservation, GC, CpG, and gnomAD MAF.</li>
+    <li><strong>Ensemble logit.</strong> A cell-state-conditioned regularized logistic model and a histogram gradient boosting model are combined as 0.55 · logit(<em>p</em><sub>linear</sub>) + 0.45 · logit(<em>p</em><sub>GBM</sub>).</li>
+    <li><strong>Hierarchical empirical-Bayes Beta calibration.</strong> For stratum <em>g</em> = Tissue × Consequence,<br />
+      logit(<em>p</em><sub>cal</sub>) = (<em>a</em><sub>0</sub> + <em>a</em><sub>g</sub>) + (<em>b</em><sub>0</sub> + <em>b</em><sub>g</sub>) log <em>p</em> − (<em>c</em><sub>0</sub> + <em>c</em><sub>g</sub>) log(1 − <em>p</em>),<br />
+      with L2 shrinkage of the stratum offsets (<em>a</em><sub>g</sub>, <em>b</em><sub>g</sub>, <em>c</em><sub>g</sub>) toward the global Beta calibration curve. The calibrator is fit on inner chromosome-grouped out-of-fold training predictions.</li>
+  </ol>
+
+  <h2>Evaluation protocol</h2>
+  <ul>
+    <li><strong>Primary:</strong> 5-fold chromosome-grouped cross-validation (GroupKFold by chromosome), so whole chromosomes are held out and no locus or LD block is shared between training and test.</li>
+    <li><strong>Verification:</strong> 22-fold leave-one-chromosome-out (LOCO) cross-validation.</li>
+    <li><strong>Metrics:</strong> AUROC, AUPRC, Brier score, negative log-likelihood (NLL), expected calibration error (ECE, 10 equal-width bins), and worst-group calibration bias |E[<em>p</em>] − E[<em>y</em>]| across cell type, consequence class, regulatory feature, and GC quartile.</li>
+    <li><strong>Inference:</strong> paired DeLong tests for AUROC and a chromosome-clustered paired bootstrap (B = 2,000).</li>
+  </ul>
+
+  <h2>Results: 5-fold chromosome-grouped CV</h2>
+  <div class="table-wrap">
+    <table>
+      <caption>5-fold chromosome-grouped CV (<em>n</em> = 3,383 variants; 1,767 Neuron, 1,616 Glia).</caption>
+      <thead><tr><th>Method</th><th class="num">AUROC</th><th class="num">AUPRC</th><th class="num">Brier</th><th class="num">NLL</th><th class="num">ECE</th><th class="num">Cell-type gap</th><th class="num">Consequence gap</th><th class="num">GC gap</th></tr></thead>
+      <tbody>
+        <tr><td>Raw Enformer L2</td><td class="num">0.6876</td><td class="num">0.5897</td><td class="num">0.2278</td><td class="num">0.6682</td><td class="num">0.0859</td><td class="num">0.0242</td><td class="num">0.0860</td><td class="num">0.1137</td></tr>
+        <tr><td>Raw Enformer max</td><td class="num">0.6842</td><td class="num">0.5805</td><td class="num">0.2353</td><td class="num">0.6968</td><td class="num">0.1147</td><td class="num">0.0634</td><td class="num">0.1197</td><td class="num">0.1555</td></tr>
+        <tr><td>Raw CADD v1.7 PHRED</td><td class="num">0.5554</td><td class="num">0.5249</td><td class="num">0.3329</td><td class="num">1.2430</td><td class="num">0.2908</td><td class="num">0.3405</td><td class="num">0.3392</td><td class="num">0.4499</td></tr>
+        <tr><td>Enformer L2 + global Platt</td><td class="num">0.6868</td><td class="num">0.5892</td><td class="num">0.2219</td><td class="num">0.6328</td><td class="num">0.0582</td><td class="num">0.0238</td><td class="num">0.0518</td><td class="num">0.1554</td></tr>
+        <tr><td>Enformer L2 + global isotonic</td><td class="num">0.6809</td><td class="num">0.5751</td><td class="num">0.2175</td><td class="num">0.6240</td><td class="num">0.0154</td><td class="num">0.0182</td><td class="num">0.0464</td><td class="num">0.1247</td></tr>
+        <tr><td>Enformer PC20 global ridge</td><td class="num">0.7184</td><td class="num">0.6564</td><td class="num">0.2124</td><td class="num">0.6135</td><td class="num">0.0262</td><td class="num">0.0155</td><td class="num">0.0785</td><td class="num">0.1534</td></tr>
+        <tr><td>Cell-state Enformer</td><td class="num">0.7144</td><td class="num">0.6538</td><td class="num">0.2133</td><td class="num">0.6151</td><td class="num">0.0346</td><td class="num">0.0013</td><td class="num">0.0841</td><td class="num">0.1495</td></tr>
+        <tr><td>Cell-state sequence-to-function</td><td class="num">0.7289</td><td class="num">0.6768</td><td class="num">0.2087</td><td class="num">0.6050</td><td class="num">0.0453</td><td class="num">0.0013</td><td class="num">0.0829</td><td class="num">0.1406</td></tr>
+        <tr><td>Context only (no sequence-to-function)</td><td class="num">0.7508</td><td class="num">0.6645</td><td class="num">0.2009</td><td class="num">0.5839</td><td class="num">0.0350</td><td class="num">0.0019</td><td class="num">0.0054</td><td class="num">0.0490</td></tr>
+        <tr><td>CS-CVC ensemble, uncalibrated</td><td class="num">0.8032</td><td class="num">0.7485</td><td class="num">0.1794</td><td class="num">0.5304</td><td class="num">0.0280</td><td class="num">0.0015</td><td class="num">0.0248</td><td class="num">0.0256</td></tr>
+        <tr><td>CS-CVC linear + hierarchical Beta</td><td class="num">0.7944</td><td class="num">0.7371</td><td class="num">0.1829</td><td class="num">0.5412</td><td class="num">0.0172</td><td class="num">0.0020</td><td class="num">0.0035</td><td class="num">0.0520</td></tr>
+        <tr><td>CS-CVC boosting + hierarchical Beta</td><td class="num">0.7910</td><td class="num">0.7317</td><td class="num">0.1841</td><td class="num">0.5413</td><td class="num">0.0162</td><td class="num">0.0053</td><td class="num">0.0166</td><td class="num">0.0251</td></tr>
+        <tr class="ours"><td>CS-CVC ensemble + hierarchical Beta</td><td class="num">0.8028</td><td class="num">0.7468</td><td class="num">0.1792</td><td class="num">0.5301</td><td class="num">0.0208</td><td class="num">0.0031</td><td class="num">0.0083</td><td class="num">0.0268</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Chromosome-clustered bootstrap 95% CIs: CS-CVC ensemble + hierarchical Beta vs. Enformer L2 + global Platt.</caption>
+      <thead><tr><th>Metric</th><th class="num">Enformer L2 + global Platt</th><th class="num">CS-CVC ensemble + hierarchical Beta</th><th class="num">Paired difference</th></tr></thead>
+      <tbody>
+        <tr><td>AUROC</td><td class="num">0.6868 [0.6644, 0.7088]</td><td class="num">0.8028 [0.7892, 0.8148]</td><td class="num">+0.1158 [+0.0977, +0.1345]</td></tr>
+        <tr><td>AUPRC</td><td class="num">0.5892 [0.5531, 0.6308]</td><td class="num">0.7468 [0.7204, 0.7726]</td><td class="num">+0.1565 [+0.1310, +0.1809]</td></tr>
+        <tr><td>Brier</td><td class="num">0.2219 [0.2149, 0.2300]</td><td class="num">0.1792 [0.1734, 0.1859]</td><td class="num">−0.0427 [−0.0488, −0.0371]</td></tr>
+        <tr><td>NLL</td><td class="num">0.6328 [0.6176, 0.6504]</td><td class="num">0.5301 [0.5156, 0.5469]</td><td class="num">−0.1026 [−0.1168, −0.0895]</td></tr>
+        <tr><td>ECE</td><td class="num">0.0582 [0.0402, 0.0810]</td><td class="num">0.0208 [0.0164, 0.0416]</td><td class="num">−0.0318 [−0.0528, −0.0086]</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Paired DeLong tests for AUROC, CS-CVC ensemble + hierarchical Beta vs. reference methods.</caption>
+      <thead><tr><th>Reference</th><th class="num">Difference</th><th class="num">z</th><th class="num">p</th></tr></thead>
+      <tbody>
+        <tr><td>Raw Enformer L2</td><td class="num">+0.1153</td><td class="num">13.87</td><td class="num">9.1e-44</td></tr>
+        <tr><td>Enformer L2 + global Platt</td><td class="num">+0.1160</td><td class="num">13.96</td><td class="num">2.9e-44</td></tr>
+        <tr><td>Enformer PC20 global ridge</td><td class="num">+0.0845</td><td class="num">11.82</td><td class="num">2.9e-32</td></tr>
+        <tr><td>Cell-state sequence-to-function</td><td class="num">+0.0740</td><td class="num">11.74</td><td class="num">8.2e-32</td></tr>
+        <tr><td>Context only</td><td class="num">+0.0520</td><td class="num">9.13</td><td class="num">6.9e-20</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+
+  <figure>
+    <img src="/assets/images/blog/bolero/calibration_reliability.png" alt="Reliability diagrams for raw and calibrated variant-effect scores" loading="lazy" />
+    <figcaption><strong>Figure 2.</strong> Reliability diagrams comparing raw sequence-to-function scores, global calibration baselines, and CS-CVC.</figcaption>
+  </figure>
+  <figure>
+    <img src="/assets/images/blog/bolero/ablation_and_subgroups.png" alt="Ablation and subgroup calibration gaps across cell type, consequence class, and GC content" loading="lazy" />
+    <figcaption><strong>Figure 3.</strong> Ablations and subgroup calibration gaps across cell type, consequence class, and GC-content strata.</figcaption>
+  </figure>
+
+  <h2>Verification: 22-fold leave-one-chromosome-out</h2>
+  <div class="table-wrap">
+    <table>
+      <caption>22-fold leave-one-chromosome-out cross-validation.</caption>
+      <thead><tr><th>Method</th><th class="num">AUROC</th><th class="num">AUPRC</th><th class="num">Brier</th><th class="num">NLL</th><th class="num">ECE</th><th class="num">Cell-type gap</th><th class="num">Consequence gap</th></tr></thead>
+      <tbody>
+        <tr><td>Raw Enformer L2</td><td class="num">0.6878</td><td class="num">0.5902</td><td class="num">0.2277</td><td class="num">0.6696</td><td class="num">0.0848</td><td class="num">0.0241</td><td class="num">0.0861</td></tr>
+        <tr><td>Enformer L2 + global Platt</td><td class="num">0.6852</td><td class="num">0.5872</td><td class="num">0.2224</td><td class="num">0.6339</td><td class="num">0.0573</td><td class="num">0.0234</td><td class="num">0.0509</td></tr>
+        <tr><td>Enformer PC20 global ridge</td><td class="num">0.7168</td><td class="num">0.6550</td><td class="num">0.2129</td><td class="num">0.6142</td><td class="num">0.0344</td><td class="num">0.0141</td><td class="num">0.0755</td></tr>
+        <tr><td>Context only</td><td class="num">0.7514</td><td class="num">0.6658</td><td class="num">0.2007</td><td class="num">0.5831</td><td class="num">0.0390</td><td class="num">0.0013</td><td class="num">0.0030</td></tr>
+        <tr class="ours"><td>CS-CVC ensemble + hierarchical Beta</td><td class="num">0.8038</td><td class="num">0.7484</td><td class="num">0.1787</td><td class="num">0.5288</td><td class="num">0.0129</td><td class="num">0.0026</td><td class="num">0.0073</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>
+    The LOCO results closely match the 5-fold results: CS-CVC reaches AUROC 0.8038, AUPRC 0.7484, Brier 0.1787, and ECE 0.0129,
+    confirming that the gains are not an artifact of the particular chromosome partition.
+  </p>
+
+  <h2>Notes on interpretation and limitations</h2>
+  <div class="callout">
+    <ul>
+      <li>Global isotonic calibration of the raw Enformer L2 score reaches a lower overall ECE (0.0154) than CS-CVC (0.0208), but it does not improve discrimination (AUROC 0.6809) and leaves larger subgroup gaps (consequence 0.0464, GC 0.1247).</li>
+      <li>Much of the discrimination gain comes from genomic and epigenomic context: the context-only model reaches AUROC 0.7508. Adding sequence-to-function scores on top of context raises AUROC to 0.8028, and the DeLong test against context only is significant (<em>p</em> = 6.9e-20).</li>
+      <li>The scores evaluated here are public Enformer and CADD surrogates on Bolero's benchmark variants, not Bolero's own outputs. Bolero's checkpoints are public, but 524 kb transformer inference requires a GPU; CS-CVC wraps Bolero's native per-cell-state outputs directly.</li>
+      <li>Results cover two brain cell classes. Extending to Bolero's OneK1K immune-cell and GTEx tissue eQTL sets is future work.</li>
+    </ul>
+  </div>
+
+  <h2>Reproducibility</h2>
+  <p>
+    Code, benchmark inputs, out-of-fold predictions, and tests are available at
+    <a href="https://github.com/sarwanpasha/bolero-variant-calibration" target="_blank" rel="noopener">github.com/sarwanpasha/bolero-variant-calibration</a>.
+    <code>python fetch_data.py</code> downloads and annotates the Zeng2024 caQTL sets, and <code>python run_benchmark.py</code> runs the 5-fold chromosome-grouped CV, the 22-fold LOCO verification, and the significance tests.
+  </p>
+
+  <h2>References</h2>
+  <ul>
+    <li>Zhou, J. (2026). <a href="https://arcinstitute.org/news/bolero" target="_blank" rel="noopener"><em>Bolero: a cell-state conditioned sequence model for context-specific gene regulation.</em></a> Arc Institute.</li>
+    <li>Liu, H., Mao, S., Gallent, T., Chen, Y., Yan, Z., Vogel, I., Traunmuller, L., Zhang, R., Buenrostro, J. D., Zhou, J., and Greenberg, M. E. (2026). <a href="https://doi.org/10.64898/2026.10.19.760026" target="_blank" rel="noopener"><em>Predicting cell-state-specific gene regulation from DNA across species.</em></a> bioRxiv.</li>
+  </ul>
+
+  <div class="post-nav">
+    <a href="/blog/tempus-lens-cohort-builder/">← Previous: Lens cohort queries</a>
+    <a href="/blog/openphenom-rxrx3-deconfounding/">Next: OpenPhenom deconfounding →</a>
+  </div>
+</article>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap-wide">
+    <span>© 2026 Sarwan Ali</span>
+    <span class="mono">Last updated · December 2026</span>
+  </div>
+</footer>
+
+</body>
+</html>

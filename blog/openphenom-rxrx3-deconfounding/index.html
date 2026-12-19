@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deconfounded Alignment of OpenPhenom Morphology Embeddings · Sarwan Ali</title>
+  <meta name="description" content="PS-TVN-ZCA: plate- and spatially-deconfounded TVN with post-plate control ZCA re-whitening for Recursion OpenPhenom embeddings on RxRx3-core." />
+  <meta name="author" content="Sarwan Ali" />
+  <link rel="canonical" href="https://sarwanpasha.github.io/blog/openphenom-rxrx3-deconfounding/" />
+  <link rel="icon" href="/cthulu.png" type="image/png" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap-wide">
+    <a href="/" class="brand bare">Sarwan Ali</a>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/publications.html">Publications</a>
+      <a href="/talks.html">Talks</a>
+      <a href="/teaching.html">Teaching</a>
+      <a href="/news.html">News</a>
+      <a href="/blog/" class="active">Blog</a>
+      <a href="/Sarwan_Ali_CV.pdf" target="_blank" rel="noopener">CV</a>
+      <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">☾ dark</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<article class="post">
+  <p class="post-meta">December 2026 · Sarwan Ali</p>
+  <h1>Plate- and Spatially-Deconfounded Alignment of Recursion OpenPhenom Morphology Embeddings on RxRx3-core</h1>
+  <p class="lead muted">PS-TVN-ZCA extends Recursion's Typical Variation Normalization with spatial deconfounding, robust plate normalization, and post-plate control re-whitening, raising mean biological recall at 5% from 0.203 to 0.272 without using any biological labels.</p>
+  <div class="post-links">
+    <a href="https://www.recursion.com/news/nothing-short-of-phenomenal-new-deep-learning-model-available-on-nvidias-bionemo-platform" target="_blank" rel="noopener">Recursion: OpenPhenom ↗</a>
+    <a href="https://github.com/sarwanpasha/openphenom-rxrx3-deconfounding" target="_blank" rel="noopener">Code and data on GitHub ↗</a>
+    <a href="/blog/">← All posts</a>
+  </div>
+
+  <h2>Background</h2>
+  <p>
+    Recursion introduced <strong>OpenPhenom</strong>, an open-source masked autoencoder trained on cellular microscopy images, in
+    <a href="https://www.recursion.com/news/nothing-short-of-phenomenal-new-deep-learning-model-available-on-nvidias-bionemo-platform" target="_blank" rel="noopener"><em>Nothing Short of Phenomenal: New Deep Learning Model Available on NVIDIA's BioNeMo Platform</em></a>
+    (Ben Mabey, January 9, 2024). Morphology embeddings from such models carry technical structure from experiments, plates, and well position,
+    so downstream biological analyses depend heavily on post-hoc alignment such as Typical Variation Normalization (TVN).
+  </p>
+  <p>
+    This study benchmarks post-hoc, label-free alignment of OpenPhenom embeddings on the public
+    <a href="https://huggingface.co/datasets/recursionpharma/rxrx3-core" target="_blank" rel="noopener">RxRx3-core</a> dataset, using Recursion's
+    <a href="https://github.com/recursionpharma/EFAAR_benchmarking" target="_blank" rel="noopener">EFAAR benchmarking</a> protocol and ground-truth annotations.
+    The data comprise <strong>222,601 wells × 384 dimensions</strong> (126,900 CRISPR wells, 95,701 compound wells) in HUVEC cells.
+  </p>
+
+  <h2>Method: PS-TVN-ZCA</h2>
+  <figure>
+    <img src="/assets/images/blog/openphenom/fig1_pipeline.png" alt="PS-TVN-ZCA pipeline" loading="lazy" />
+    <figcaption><strong>Figure 1.</strong> The PS-TVN-ZCA pipeline: control standardization and spatial deconfounding, experiment-level TVN, robust plate median/MAD normalization, and post-plate control ZCA re-whitening, followed by aggregation to gene or compound profiles.</figcaption>
+  </figure>
+  <p>PS-TVN-ZCA extends Recursion's TVN with three additions. None of these steps uses biological relationship or target labels.</p>
+  <ol>
+    <li><strong>Stage 1: global control standardization and spatial deconfounding.</strong> Features are standardized with the mean and standard deviation of <code>EMPTY_control</code> wells. A ridge regression (<code>alpha = 100</code>) on a polynomial basis of well row, column, and edge distance is fitted on control wells separately for each assay type and subtracted from all wells.</li>
+    <li><strong>Stage 2: experiment-level TVN.</strong> Control PCA, per-experiment control CenterScale, and regularized CORAL alignment of each experiment's control covariance to the global control covariance (<code>coral_reg = 0.25</code>).</li>
+    <li><strong>Stage 3: robust plate median/MAD normalization.</strong> Each plate is centered by its per-feature median and scaled by its per-feature MAD (× 1.4826), computed over all wells on the plate. This removes plate drift and experiment-dependent shifts relative to controls.</li>
+    <li><strong>Stage 4: post-plate control ZCA re-whitening.</strong> A regularized partial ZCA transform, <em>W</em> = (<em>C</em> + λ · mean_eig(<em>C</em>) · <em>I</em>)<sup>−0.5</sup> with λ = 0.05, is fitted on the negative-control wells after the plate step and applied to all wells.</li>
+  </ol>
+  <p>Wells are then aggregated to gene or compound mean profiles and compared with cosine similarity, as in EFAAR. The optional column-Z scoring z-scores each gene column of the compound–gene similarity matrix.</p>
+  <p class="muted">
+    Metrics: EFAAR two-tailed recall (a known pair counts if its cosine is in the bottom or top tail of all gene pairs; &ldquo;recall @5%&rdquo; = 2.5% per tail, &ldquo;recall @10%&rdquo; = 5% per tail, the EFAAR default), and AUROC/AUPRC of known pairs vs. all other pairs.
+  </p>
+
+  <h2>Biological relationship recall</h2>
+  <figure>
+    <img src="/assets/images/blog/openphenom/fig2_biological_recall.png" alt="Biological relationship recall across EFAAR annotation sources" loading="lazy" />
+    <figcaption><strong>Figure 2.</strong> Two-tailed biological relationship recall across the EFAAR annotation sources for raw OpenPhenom, Recursion baselines, ablations, and PS-TVN-ZCA.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <caption>Biological relationship recall and mean AUROC/AUPRC.</caption>
+      <thead><tr><th>Method</th><th class="num">CORUM R@5% / R@10%</th><th class="num">HuMAP R@5% / R@10%</th><th class="num">Reactome R@5% / R@10%</th><th class="num">SIGNOR R@5% / R@10%</th><th class="num">StringDB R@5% / R@10%</th><th class="num">Mean-5 R@5%</th><th class="num">Mean-5 R@10%</th><th class="num">Mean AUROC (6)</th><th class="num">Mean AUPRC (6)</th></tr></thead>
+      <tbody>
+        <tr><td>Raw OpenPhenom</td><td class="num">0.0695 / 0.1166</td><td class="num">0.0741 / 0.1399</td><td class="num">0.0545 / 0.1054</td><td class="num">0.0586 / 0.1051</td><td class="num">0.0633 / 0.1209</td><td class="num">0.0640</td><td class="num">0.1176</td><td class="num">0.4958</td><td class="num">0.0044</td></tr>
+        <tr><td>Standard ZCA Sphering</td><td class="num">0.1530 / 0.2589</td><td class="num">0.1837 / 0.3038</td><td class="num">0.0808 / 0.1353</td><td class="num">0.0606 / 0.1253</td><td class="num">0.1480 / 0.2470</td><td class="num">0.1252</td><td class="num">0.2140</td><td class="num">0.6052</td><td class="num">0.0119</td></tr>
+        <tr><td>Recursion PCA-CenterScale (Exp)</td><td class="num">0.2126 / 0.3259</td><td class="num">0.2599 / 0.3883</td><td class="num">0.1037 / 0.1705</td><td class="num">0.0909 / 0.1556</td><td class="num">0.2055 / 0.2965</td><td class="num">0.1745</td><td class="num">0.2673</td><td class="num">0.6072</td><td class="num">0.0206</td></tr>
+        <tr><td>Recursion TVN (Exp)</td><td class="num">0.2663 / 0.3788</td><td class="num">0.3163 / 0.4415</td><td class="num">0.1090 / 0.1582</td><td class="num">0.0889 / 0.1455</td><td class="num">0.2349 / 0.3126</td><td class="num">0.2031</td><td class="num">0.2873</td><td class="num">0.6144</td><td class="num">0.0323</td></tr>
+        <tr><td>Ablation 1: + Spatial Deconfounding</td><td class="num">0.2696 / 0.3821</td><td class="num">0.3246 / 0.4426</td><td class="num">0.1107 / 0.1547</td><td class="num">0.0889 / 0.1495</td><td class="num">0.2401 / 0.3115</td><td class="num">0.2068</td><td class="num">0.2881</td><td class="num">0.6145</td><td class="num">0.0310</td></tr>
+        <tr><td>Ablation 2: + Plate Median/MAD</td><td class="num">0.3821 / 0.4880</td><td class="num">0.4656 / 0.5741</td><td class="num">0.0721 / 0.1125</td><td class="num">0.0566 / 0.1071</td><td class="num">0.3086 / 0.3805</td><td class="num">0.2570</td><td class="num">0.3324</td><td class="num">0.6568</td><td class="num">0.0517</td></tr>
+        <tr class="ours"><td>PS-TVN-ZCA (full)</td><td class="num">0.3970 / 0.5244</td><td class="num">0.4875 / 0.6002</td><td class="num">0.0879 / 0.1441</td><td class="num">0.0687 / 0.1192</td><td class="num">0.3184 / 0.4093</td><td class="num">0.2719</td><td class="num">0.3594</td><td class="num">0.6650</td><td class="num">0.0631</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>
+    Compared with Recursion TVN, mean two-tailed recall across the five EFAAR sources rises from <strong>0.203 to 0.272</strong> at 5%
+    and from <strong>0.287 to 0.359</strong> at 10%, and mean AUROC across six sources (including Open Targets high-confidence disease-gene pairs)
+    rises from 0.614 to 0.665.
+  </p>
+
+  <figure>
+    <img src="/assets/images/blog/openphenom/fig4_bootstrap_forest_vs_tvn.png" alt="Paired bootstrap comparison of PS-TVN-ZCA against Recursion TVN" loading="lazy" />
+    <figcaption><strong>Figure 3.</strong> Paired gene bootstrap comparison of PS-TVN-ZCA against Recursion TVN, with 95% confidence intervals.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <caption>Paired gene bootstrap (1,000 replicates, resampling the 735 genes): PS-TVN-ZCA − Recursion TVN (Exp).</caption>
+      <thead><tr><th>Metric</th><th class="num">Δ [95% CI], p</th></tr></thead>
+      <tbody>
+        <tr class="ours"><td>Mean-5 recall @5%</td><td class="num">+0.0699 [+0.0312, +0.1032], p &lt; 0.001</td></tr>
+        <tr class="ours"><td>Mean-5 recall @10%</td><td class="num">+0.0721 [+0.0283, +0.1134], p &lt; 0.001</td></tr>
+        <tr><td>CORUM recall @5%</td><td class="num">+0.1337 [+0.0814, +0.1880], p &lt; 0.001</td></tr>
+        <tr><td>CORUM recall @10%</td><td class="num">+0.1446 [+0.0831, +0.2089], p &lt; 0.001</td></tr>
+        <tr><td>CORUM AUROC</td><td class="num">+0.0403 [+0.0091, +0.0713], p = 0.006</td></tr>
+        <tr><td>HuMAP recall @5%</td><td class="num">+0.1671 [+0.1028, +0.2382], p &lt; 0.001</td></tr>
+        <tr><td>HuMAP recall @10%</td><td class="num">+0.1607 [+0.0789, +0.2394], p = 0.002</td></tr>
+        <tr><td>HuMAP AUROC</td><td class="num">+0.0421 [−0.0102, +0.0891], p = 0.096</td></tr>
+        <tr><td>Reactome recall @5%</td><td class="num">−0.0165 [−0.0664, +0.0344], p = 0.552</td></tr>
+        <tr><td>Reactome recall @10%</td><td class="num">−0.0151 [−0.0753, +0.0491], p = 0.618</td></tr>
+        <tr><td>Reactome AUROC</td><td class="num">+0.0373 [−0.0114, +0.0881], p = 0.138</td></tr>
+        <tr><td>SIGNOR recall @5%</td><td class="num">−0.0197 [−0.0892, +0.0370], p = 0.620</td></tr>
+        <tr><td>SIGNOR recall @10%</td><td class="num">−0.0263 [−0.1105, +0.0437], p = 0.538</td></tr>
+        <tr><td>SIGNOR AUROC</td><td class="num">+0.0478 [−0.0022, +0.1017], p = 0.072</td></tr>
+        <tr><td>StringDB recall @5%</td><td class="num">+0.0847 [+0.0390, +0.1309], p &lt; 0.001</td></tr>
+        <tr><td>StringDB recall @10%</td><td class="num">+0.0965 [+0.0477, +0.1432], p &lt; 0.001</td></tr>
+        <tr><td>StringDB AUROC</td><td class="num">+0.0603 [+0.0327, +0.0876], p &lt; 0.001</td></tr>
+        <tr><td>OpenTargets disease-gene recall @5%</td><td class="num">−0.0214 [−0.0489, +0.0004], p = 0.062</td></tr>
+        <tr><td>OpenTargets disease-gene AUROC</td><td class="num">+0.0743 [+0.0351, +0.1141], p &lt; 0.001</td></tr>
+        <tr class="ours"><td>Mean AUROC (6 sources)</td><td class="num">+0.0503 [+0.0259, +0.0735], p &lt; 0.001</td></tr>
+        <tr class="ours"><td>Mean AUPRC (6 sources)</td><td class="num">+0.0306 [+0.0176, +0.0483], p &lt; 0.001</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>
+    Against Recursion PCA-CenterScale, the mean-5 recall gain is +0.099 at 5% (p &lt; 0.001) and +0.094 at 10% (p = 0.002).
+    In a held-out gene 5-fold cross-validation that scores only pairs with both genes in the held-out 20%, mean-5 recall @5% is
+    0.286 ± 0.048 for PS-TVN-ZCA versus 0.221 ± 0.068 for TVN (mean-5 R@10% 0.387 vs. 0.326; mean AUROC 0.666 vs. 0.615).
+  </p>
+
+  <h2>Compound–gene retrieval, technical confounding, and geometry</h2>
+  <figure>
+    <img src="/assets/images/blog/openphenom/fig3_compound_batch_geometry.png" alt="Compound-gene retrieval, technical confounding and embedding geometry" loading="lazy" />
+    <figcaption><strong>Figure 4.</strong> Compound–gene target retrieval, technical confounding probes, and embedding geometry.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <caption>Compound → gene target retrieval with signed cosine scoring (same scoring applied to every method).</caption>
+      <thead><tr><th>Method</th><th class="num">Macro AUROC</th><th class="num">Macro AP</th><th class="num">Recall@5%</th></tr></thead>
+      <tbody>
+        <tr><td>Raw OpenPhenom</td><td class="num">0.5346</td><td class="num">0.0156</td><td class="num">0.0664</td></tr>
+        <tr><td>Recursion PCA-CenterScale (Exp)</td><td class="num">0.5249</td><td class="num">0.0256</td><td class="num">0.0830</td></tr>
+        <tr><td>Recursion TVN (Exp)</td><td class="num">0.5208</td><td class="num">0.0256</td><td class="num">0.0674</td></tr>
+        <tr><td>Ablation 1: + Spatial Deconfounding</td><td class="num">0.5207</td><td class="num">0.0256</td><td class="num">0.0715</td></tr>
+        <tr><td>Ablation 2: + Plate Median/MAD</td><td class="num">0.5353</td><td class="num">0.0307</td><td class="num">0.0759</td></tr>
+        <tr class="ours"><td>PS-TVN-ZCA (full)</td><td class="num">0.5331</td><td class="num">0.0342</td><td class="num">0.0928</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p>
+    With signed cosine, PS-TVN-ZCA improves macro AP over TVN from 0.0256 to 0.0342 (paired compound bootstrap, p = 0.022) and
+    Recall@5% from 0.0674 to 0.0928 (p = 0.024); macro AUROC (0.5208 → 0.5331) is not significantly different (p = 0.23).
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Technical confounding and embedding geometry.</caption>
+      <thead><tr><th>Method</th><th class="num">Experiment probe acc. ↓</th><th class="num">Plate-within-exp. probe acc. ↓</th><th class="num">Spatial R² row / col / edge ↓</th><th class="num">Hubness skew (k=10) ↓</th><th class="num">Mean cosine (anisotropy)</th><th class="num">Effective rank ↑</th></tr></thead>
+      <tbody>
+        <tr><td>Raw OpenPhenom</td><td class="num">0.2148</td><td class="num">0.4880</td><td class="num">0.031 / 0.052 / 0.035</td><td class="num">0.78</td><td class="num">0.977</td><td class="num">1.19</td></tr>
+        <tr><td>Standard ZCA Sphering</td><td class="num">0.2953</td><td class="num">0.5118</td><td class="num">0.210 / 0.330 / 0.199</td><td class="num">0.26</td><td class="num">0.133</td><td class="num">4.24</td></tr>
+        <tr><td>Recursion PCA-CenterScale (Exp)</td><td class="num">0.2319</td><td class="num">0.4614</td><td class="num">0.221 / 0.384 / 0.315</td><td class="num">5.80</td><td class="num">0.192</td><td class="num">4.11</td></tr>
+        <tr><td>Recursion TVN (Exp)</td><td class="num">0.2616</td><td class="num">0.4449</td><td class="num">0.189 / 0.373 / 0.282</td><td class="num">8.63</td><td class="num">0.162</td><td class="num">4.98</td></tr>
+        <tr><td>Ablation 1: + Spatial Deconfounding</td><td class="num">0.2763</td><td class="num">0.4389</td><td class="num">−0.056 / −0.044 / −0.039</td><td class="num">9.06</td><td class="num">0.154</td><td class="num">5.26</td></tr>
+        <tr><td>Ablation 2: + Plate Median/MAD</td><td class="num">0.0722</td><td class="num">0.2720</td><td class="num">−0.059 / −0.051 / −0.050</td><td class="num">6.71</td><td class="num">0.017</td><td class="num">4.86</td></tr>
+        <tr class="ours"><td>PS-TVN-ZCA (full)</td><td class="num">0.0725</td><td class="num">0.2795</td><td class="num">−0.065 / −0.055 / −0.056</td><td class="num">4.43</td><td class="num">0.029</td><td class="num">7.53</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-hint">← scroll table horizontally →</p>
+  <p class="muted">
+    Probe accuracies are 5-fold CV linear probes. Negative spatial R² means the well position cannot be predicted better than the mean.
+  </p>
+
+  <h3>Ablations</h3>
+  <p>
+    Spatial deconfounding mainly removes well-position signal (spatial R² ≈ 0.19–0.37 → ≈ 0) with little recall change.
+    Plate median/MAD gives most of the recall gain (mean-5 R@5% 0.207 → 0.257) and the drop in experiment/plate probe accuracy.
+    Post-plate control ZCA improves hubness (6.71 → 4.43) and effective rank (4.86 → 7.53), but its recall gain over Ablation 2 is not significant
+    (Δ mean-5 R@5% +0.0144 [−0.0071, +0.0354], p = 0.202).
+  </p>
+
+  <h2>Caveats</h2>
+  <div class="callout">
+    <ul>
+      <li><strong>Reactome and SIGNOR recall are not beaten.</strong> PS-TVN-ZCA is lower than TVN on Reactome (R@5% 0.0879 vs. 0.1090) and SIGNOR (0.0687 vs. 0.0889); the differences are not significant (p = 0.55 and 0.62), and AUROC on both is higher (Reactome 0.5805 vs. 0.5424; SIGNOR 0.5566 vs. 0.5083). The loss is in the negative tail of the two-tailed metric, largely TP53-partner pairs; the positive tail improves. Open Targets disease-gene recall is also lower, though not part of the five EFAAR sources.</li>
+      <li><strong>Compound–gene AUROC is not significantly better</strong> (signed cosine 0.5331 vs. TVN 0.5208, p = 0.23; |cosine| 0.5185 vs. 0.5177). Macro AP and Recall@5% are significantly better than TVN. With column-Z applied to both methods, the AUROC gain over TVN is +0.012 (p = 0.21) and Recall@5% is lower (0.098 vs. 0.112, n.s.).</li>
+      <li><strong>Hubness:</strong> PS-TVN-ZCA roughly halves TVN hubness skew (8.63 → 4.43) but is more hubby than raw OpenPhenom (0.78) and standard ZCA (0.26); raw embeddings are extremely anisotropic (mean cosine 0.977, effective rank 1.19), so low hubness there reflects collapse rather than good geometry.</li>
+      <li><strong>Plate median/MAD uses all wells on each plate</strong>, not only controls. It uses no biological labels, but it assumes plate composition is not dominated by a few perturbations, and it centers compound plates and CRISPR plates separately.</li>
+      <li>Hyperparameters (CORAL regularization 0.25, ZCA power 0.5, ridge alpha 100) were chosen in exploratory sweeps on this same benchmark, so absolute numbers may be optimistic; the held-out gene CV supports the gain over TVN but does not remove this selection effect.</li>
+      <li>Evaluation uses precomputed public OpenPhenom embeddings; no model retraining.</li>
+    </ul>
+  </div>
+
+  <h2>Reproducibility</h2>
+  <p>
+    Code, results, and tests are available at
+    <a href="https://github.com/sarwanpasha/openphenom-rxrx3-deconfounding" target="_blank" rel="noopener">github.com/sarwanpasha/openphenom-rxrx3-deconfounding</a>.
+    <code>python run_benchmark.py</code> computes the main benchmark, bootstraps against Recursion TVN, and the held-out gene cross-validation.
+  </p>
+
+  <h2>References</h2>
+  <ul>
+    <li>Mabey, B. (2024). <a href="https://www.recursion.com/news/nothing-short-of-phenomenal-new-deep-learning-model-available-on-nvidias-bionemo-platform" target="_blank" rel="noopener"><em>Nothing Short of Phenomenal: New Deep Learning Model Available on NVIDIA's BioNeMo Platform.</em></a> Recursion.</li>
+    <li>RxRx3-core and OpenPhenom: <a href="https://huggingface.co/datasets/recursionpharma/rxrx3-core" target="_blank" rel="noopener">recursionpharma/rxrx3-core</a>, <a href="https://huggingface.co/recursionpharma/OpenPhenom" target="_blank" rel="noopener">recursionpharma/OpenPhenom</a>.</li>
+    <li>Evaluation protocol and annotations: <a href="https://github.com/recursionpharma/EFAAR_benchmarking" target="_blank" rel="noopener">recursionpharma/EFAAR_benchmarking</a>.</li>
+  </ul>
+
+  <div class="post-nav">
+    <a href="/blog/bolero-variant-calibration/">← Previous: Bolero variant calibration</a>
+    <a href="/blog/insitro-trial-prediction/">Next: clinical trial prediction →</a>
+  </div>
+</article>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap-wide">
+    <span>© 2026 Sarwan Ali</span>
+    <span class="mono">Last updated · December 2026</span>
+  </div>
+</footer>
+
+</body>
+</html>
