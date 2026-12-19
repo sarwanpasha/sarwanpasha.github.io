@@ -547,3 +547,26 @@ main > *:nth-child(n+5) { animation-delay: 0.26s; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- responsive + overflow safeguards ---------- */
+img, video, svg, iframe { max-width: 100%; height: auto; }
+pre { overflow-x: auto; max-width: 100%; }
+table { max-width: 100%; }
+.brand { white-space: nowrap; }
+
+/* tablet: keep the top navigation on one line */
+@media (max-width: 960px) {
+  .site-header .wrap-wide { flex-wrap: wrap; gap: 0.6rem 1.25rem; }
+  .nav { flex-wrap: wrap; gap: 0.5rem 1.1rem; }
+}
+
+/* phones: brand on its own row, navigation wraps beneath it */
+@media (max-width: 640px) {
+  :root { --gutter: 1.1rem; }
+  .site-header { padding: 0.9rem 0 0.8rem 0; }
+  .site-header .wrap-wide { flex-direction: column; align-items: flex-start; gap: 0.55rem; }
+  .nav { width: 100%; gap: 0.45rem 1rem; }
+  .nav a { font-size: 0.95rem; }
+  .theme-toggle { margin-left: auto; }
+  main { padding-top: 1.75rem; }
+}

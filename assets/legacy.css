@@ -1,0 +1,26 @@
+/* Responsive adjustments for the archived pages of sarwanpasha.github.io.
+   Desktop layout is unchanged; these rules only adapt fixed-width layouts
+   to tablets and phones. */
+img, video, iframe { max-width: 100%; height: auto; }
+.topnav { overflow: hidden; }
+.topnav::after { content: ""; display: table; clear: both; }
+
+@media (max-width: 860px) {
+  #page-wrap {
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 16px 14px 40px !important;
+  }
+  #objective { width: auto !important; float: none !important; }
+  #pic { float: none !important; margin: 0 0 12px 0 !important; }
+  dt { width: auto !important; float: none !important; height: auto !important; border-right: none !important; }
+  dd { width: auto !important; float: none !important; margin-left: 0 !important; }
+  .topnav a { padding: 12px 12px; }
+  table { max-width: 100%; }
+  pre { overflow-x: auto; max-width: 100%; }
+}
+
+@media (max-width: 560px) {
+  .topnav a { display: block; float: none; text-align: left; padding: 9px 14px; }
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
